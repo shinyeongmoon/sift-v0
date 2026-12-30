@@ -15,7 +15,7 @@
 
   // Settings you may change. Keys never go here: add them as secrets in Cloudflare.
   "vars": {
-    "EMAIL_FROM": "Sift <onboarding@resend.dev>",
+    "EMAIL_FROM": "Sift <brief@siftv0.dev>",
     "BRIEFS_PER_DAY": "20",
     "BRIEFS_PER_VISITOR": "3",
     // For each email address, ever. Raise it while you test with your own address.
