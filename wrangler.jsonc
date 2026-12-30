@@ -1,0 +1,23 @@
+{
+  // Cloudflare reads this file. "name" must match the project name you give in Cloudflare.
+  "name": "sift",
+  "main": "src/entry.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers"],
+
+  // The pages themselves. Cloudflare serves them directly, without running any code.
+  "assets": { "directory": "./public" },
+
+  // One small helper that does the reading and writing, and counts the demo's limits.
+  "durable_objects": { "bindings": [{ "name": "DESK", "class_name": "Desk" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
+
+  // Settings you may change. Keys never go here: add them as secrets in Cloudflare.
+  "vars": {
+    "EMAIL_FROM": "Sift <onboarding@resend.dev>",
+    "BRIEFS_PER_DAY": "20",
+    "BRIEFS_PER_VISITOR": "3",
+    // For each email address, ever. Raise it while you test with your own address.
+    "BRIEFS_PER_EMAIL": "2"
+  }
+}
