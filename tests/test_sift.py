@@ -105,12 +105,12 @@ def test_an_address_is_counted_by_mailbox_and_never_shown():
     assert a != limits.code("other", "alex@gmail.com") and limits.code("s", "al.ex@x.com") != limits.code("s", "alex@x.com")
 
 
-def answer(stop="end_turn"):
+def answer(stop="STOP"):
     form = {"title": "Plant opens", "bottom_line": "It cost $5 [1] and 99 GWh [7]. See https://bad.example/x", "themes": [{"heading": "A<b>", "text": "Yes [1]"}], "watch": []}
 
     async def web(url, **_):
-        return 200, url, json.dumps({"model": "claude-haiku-5-5", "stop_reason": stop, "usage": {"input_tokens": 1000, "output_tokens": 100},
-                                     "content": [{"type": "text", "text": json.dumps(form)}]})
+        return 200, url, json.dumps({"usageMetadata": {"promptTokenCount": 1000, "candidatesTokenCount": 60, "thoughtsTokenCount": 40},
+                                     "candidates": [{"finishReason": stop, "content": {"parts": [{"text": "Hm.", "thought": True}, {"text": json.dumps(form)}]}}]})
     return web
 
 
@@ -120,14 +120,23 @@ ARTICLES = [{"headline": "Plant <opens>", "url": "https://example.com/1", "date"
 def test_brief_checks_the_ais_reply():
     written = asyncio.run(brief.write(answer(), "key", setup.check(FORM), ARTICLES))
     assert "[7]" not in written["bottom_line"] and "http" not in written["bottom_line"] and written["check"] == ["99"]
-    assert written["tokens"] == 1100
+    assert written["tokens"] == 1100 and written["cost"] == round((1000 * .30 + 100 * 2.50) / 1e6, 4)
     page = send.page(written, "https://sift.test")
     assert "<b>A<b>" not in page and "Plant &lt;opens&gt;" in page
 
 
 def test_an_unfinished_reply_is_not_used():
     with pytest.raises(setup.Problem):
-        asyncio.run(brief.write(answer("max_tokens"), "key", setup.check(FORM), ARTICLES))
+        asyncio.run(brief.write(answer("MAX_TOKENS"), "key", setup.check(FORM), ARTICLES))
+
+
+@pytest.mark.parametrize("status, reply", [(429, "{}"), (403, "{}"), (503, "{}"), (200, "{}"), (200, '{"promptFeedback": {"blockReason": "SAFETY"}}'),
+                                           (200, '{"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "not json"}]}}]}')])
+def test_any_refusal_becomes_a_plain_message(status, reply):
+    async def web(url, **_):
+        return status, url, reply
+    with pytest.raises(setup.Problem):
+        asyncio.run(brief.write(web, "key", setup.check(FORM), ARTICLES))
 
 
 def test_long_articles_are_trimmed_to_the_topic():

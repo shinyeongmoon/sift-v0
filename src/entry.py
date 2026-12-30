@@ -68,7 +68,7 @@ class Desk(DurableObject):
     async def handle(self, path, body, visitor, site):
         try:
             if path == "/api/status":
-                return json.dumps({"ai": bool(self.setting("ANTHROPIC_API_KEY")), "email": bool(self.setting("RESEND_API_KEY"))})
+                return json.dumps({"ai": bool(self.setting("GEMINI_API_KEY")), "email": bool(self.setting("RESEND_API_KEY"))})
             data = json.loads(body)
             if not isinstance(data, dict):
                 raise ValueError
@@ -97,7 +97,7 @@ class Desk(DurableObject):
         job = self.jobs.get(str(data.get("job")))
         if not job or not job["articles"]:
             raise setup.Problem("That search has expired. Please press the button again.")
-        key = self.setting("ANTHROPIC_API_KEY")
+        key = self.setting("GEMINI_API_KEY")
         if not key:
             return {"sample": True}
         del self.jobs[str(data["job"])]                          # one brief per search

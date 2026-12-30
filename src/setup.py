@@ -2,7 +2,7 @@
 import re
 from urllib.parse import urlsplit
 
-MODELS = {"quick": "claude-haiku-5-5", "balanced": "claude-sonnet-5-6", "thorough": "claude-opus-5-6"}
+MODELS = {"quick": "gemini-3.5-flash-lite", "balanced": "gemini-helium", "thorough": "gemini-4-neon"}
 
 
 class Problem(Exception):

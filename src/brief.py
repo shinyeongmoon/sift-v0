@@ -1,4 +1,5 @@
 """Workflow 3, the brief: trim the chosen articles and make one AI call."""
+import asyncio
 import json
 import re
 
@@ -7,9 +8,9 @@ from setup import MODELS, Problem
 
 MAX_WORDS = 400                         # of each article. This is what keeps the token bill small
 PRICES = {                              # US dollars per million tokens (in, out), December 2026
-    "claude-haiku-5-5": (0.10, 0.50),
-    "claude-sonnet-5-6": (2.00, 10.00),
-    "claude-opus-5-6": (4.00, 20.00),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-helium": (1.50, 7.50),
+    "gemini-4-neon": (3.00, 15.00),
 }
 
 RULES = """You write a brief for one reader who follows a niche topic. Write plain, specific sentences.
@@ -62,14 +63,15 @@ def material(wish, articles):
 
 
 def request(wish, articles):
-    body = {
-        "model": MODELS[wish["model"]], "max_tokens": 8000, "system": RULES,
-        "messages": [{"role": "user", "content": material(wish, articles)}],
-        "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": FORM}},
+    return {
+        "systemInstruction": {"parts": [{"text": RULES}]},
+        "contents": [{"role": "user", "parts": [{"text": material(wish, articles)}]}],
+        "generationConfig": {
+            "maxOutputTokens": 12000,             # the model's thinking counts towards this too
+            "thinkingConfig": {"thinkingLevel": "LOW"},
+            "responseFormat": {"text": {"mimeType": "APPLICATION_JSON", "schema": FORM}},
+        },
     }
-    if wish["model"] != "quick":
-        body["fallbacks"] = "default"         # if a safety check wrongly declines an article, another Claude model answers
-    return body
 
 
 def tidy(value, how_many):
@@ -86,20 +88,31 @@ def unsupported(written, source):
 
 
 async def write(web, key, wish, articles):
-    body = request(wish, articles)
-    headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
-    if "fallbacks" in body:
-        headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
-    status, _, text = await web("https://api.anthropic.com/v1/messages", method="POST", headers=headers, body=json.dumps(body))
+    body, model = request(wish, articles), MODELS[wish["model"]]
+    address = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    headers = {"x-goog-api-key": key, "content-type": "application/json"}
+    for last_try in (False, True):
+        status, _, text = await web(address, method="POST", headers=headers, body=json.dumps(body))
+        if status not in (500, 503) or last_try:                # Gemini is sometimes briefly overloaded
+            break
+        await asyncio.sleep(3)
     if status != 200:
-        print("Claude answered", status, text[:300])               # shows in Cloudflare's logs, not to visitors
-        raise Problem("The AI model is not available right now. Please try again later.")
+        print("Gemini answered", status, text[:500])               # shows in Cloudflare's logs, not to visitors
+        if status == 429:
+            raise Problem("This AI model has reached its limit for now. Please try another model, or come back later.")
+        raise Problem("This AI model is not available right now. Please try another model, or come back later.")
     reply = json.loads(text)
-    if reply.get("stop_reason") != "end_turn":
-        print("Claude stopped early:", reply.get("stop_reason"))
+    answer = (reply.get("candidates") or [{}])[0]
+    if answer.get("finishReason") != "STOP":
+        print("Gemini stopped early:", answer.get("finishReason"), reply.get("promptFeedback"))
         raise Problem("The AI model could not finish this brief. Please try again, or try other keywords.")
-    form = json.loads(next(b["text"] for b in reversed(reply["content"]) if b["type"] == "text"))
-    source, n = body["messages"][0]["content"], len(articles)
+    try:
+        form = json.loads("".join(p.get("text", "") for p in answer["content"]["parts"] if not p.get("thought")))
+        form["title"], form["bottom_line"], form["themes"][0]["text"], form["watch"]
+    except (KeyError, IndexError, TypeError, ValueError) as e:
+        print("Gemini's answer had the wrong shape:", repr(e))
+        raise Problem("The AI model could not finish this brief. Please try again, or try other keywords.") from e
+    source, n = body["contents"][0]["parts"][0]["text"], len(articles)
     written = {
         "title": tidy(form["title"], 0), "bottom_line": tidy(form["bottom_line"], n),
         "themes": [{"heading": t["heading"], "text": tidy(t["text"], n)} for t in form["themes"]],
@@ -107,9 +120,9 @@ async def write(web, key, wish, articles):
     }
     written["check"] = unsupported(written, source)
     written["sources"] = [{"n": i, "headline": a["headline"], "url": a["url"], "date": a["date"]} for i, a in enumerate(articles, 1)]
-    used, model = reply["usage"], reply.get("model", body["model"])
-    tokens_in = used["input_tokens"] + (used.get("cache_read_input_tokens") or 0) + (used.get("cache_creation_input_tokens") or 0)
-    price = PRICES.get(model, PRICES[body["model"]])
-    written["tokens"] = tokens_in + used["output_tokens"]
-    written["cost"] = round((tokens_in * price[0] + used["output_tokens"] * price[1]) / 1_000_000, 4)
+    used, price = reply.get("usageMetadata", {}), PRICES[model]
+    tokens_in = used.get("promptTokenCount", 0)
+    tokens_out = used.get("candidatesTokenCount", 0) + used.get("thoughtsTokenCount", 0)    # thinking is billed as output
+    written["tokens"] = tokens_in + tokens_out
+    written["cost"] = round((tokens_in * price[0] + tokens_out * price[1]) / 1_000_000, 4)
     return written
