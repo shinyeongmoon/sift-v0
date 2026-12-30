@@ -1,6 +1,6 @@
 {
   // Cloudflare reads this file. "name" must match the project name you give in Cloudflare.
-  "name": "sift",
+  "name": "sift-v0",
   "main": "src/entry.py",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["python_workers"],
