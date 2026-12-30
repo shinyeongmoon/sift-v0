@@ -75,7 +75,7 @@ class Desk(DurableObject):
             work = self.find if path == "/api/find" else self.write
             return json.dumps(await work(data, visitor, site))
         except setup.Problem as e:
-            return json.dumps({"error": str(e)})
+            return json.dumps({"error": str(e), "kind": e.kind})
         except ValueError:
             return json.dumps({"error": "The form's answers could not be read. Please reload the page and try again."})
 
@@ -83,8 +83,12 @@ class Desk(DurableObject):
         """Workflows 1 and 2: check the form, read the site's headlines, keep the relevant ones."""
         wish = setup.check(data)
         await self.had(wish["email"])                            # refused here, before anything is read
-        await self.spend("searches", visitor, 200, 10)
-        found = await find.look(web, wish, site, self.pages)
+        # Websites that fail don't touch the brief limits. This roomy one only keeps the form from being used to pester websites.
+        await self.spend("searches", visitor, 500, 40)
+        try:
+            found = await find.look(web, wish, site, self.pages)
+        except setup.Problem as e:
+            raise setup.Problem(str(e), "site") from e
         now = time.time()
         self.jobs = {k: j for k, j in self.jobs.items() if now - j["at"] < JOB_MINUTES * 60}
         job = uuid.uuid4().hex
@@ -106,7 +110,12 @@ class Desk(DurableObject):
         await self.add(address, 1)
         try:
             await self.spend("briefs", visitor, int(self.setting("BRIEFS_PER_DAY", "20")), int(self.setting("BRIEFS_PER_VISITOR", "3")))
-            written = await brief.write(web, key, wish, job["articles"])
+            try:
+                written = await brief.write(web, key, wish, job["articles"])
+            except brief.NotBilled:
+                self.counts = limits.undo(self.counts, datetime.now(timezone.utc).date().isoformat(), "briefs", visitor)
+                await self.ctx.storage.put("counts", json.dumps(self.counts))
+                raise
         except Exception:
             await self.add(address, -1)                          # no brief, so it doesn't count
             raise

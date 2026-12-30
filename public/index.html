@@ -51,9 +51,9 @@
         </div>
         <div class="field" data-tip="What should Sift look for there? The more specific the topic, the better. Press Enter after each keyword.">
           <label for="keyword">Keywords <span id="count">0/3</span></label>
-          <div class="chips" id="chips"><input id="keyword" type="text" placeholder="iron-air, grid storage..." maxlength="60"></div>
+          <div class="chips" id="chips"><input id="keyword" type="text" placeholder="iron-air, sodium-ion..." maxlength="60"></div>
           <p class="hint">Type a keyword and press Enter or comma. Up to 3 keywords.</p>
-          <p class="try">Try: <button type="button" data-key="iron-air">+ iron-air</button> <button type="button" data-key="grid storage">+ grid storage</button> <button type="button" data-key="AI data centers">+ AI data centers</button></p>
+          <p class="try">Try: <button type="button" data-key="iron-air">+ iron-air</button> <button type="button" data-key="sodium-ion">+ sodium-ion</button> <button type="button" data-key="data center">+ data center</button></p>
         </div>
         <div class="field" data-tip="Choose who writes it. &lt;b&gt;Token usage differs per model.&lt;/b&gt; Quick costs the least, Balanced suits most topics, and Thorough reads most closely and costs the most.">
           <fieldset><legend>AI model</legend>
@@ -74,7 +74,7 @@
         <dt>To</dt><dd id="to">you@company.com</dd>
         <dt>Subject</dt><dd id="subject">Sift: ...</dd>
       </dl>
-      <div id="progress" aria-live="polite" hidden><ol id="steps" hidden></ol><p id="note" hidden></p></div>
+      <div id="progress" aria-live="polite" hidden><ol id="steps" hidden></ol><p id="note" hidden></p><p class="try" id="offer" hidden></p></div>
       <article id="brief"><div class="empty"><b>Your brief will appear here</b>Fill in the form and select Generate sample brief. It will look just as it does in your inbox.</div></article>
     </section>
   </div>

@@ -13,6 +13,11 @@ PRICES = {                              # US dollars per million tokens (in, out
     "gemini-4-neon": (3.00, 15.00),
 }
 
+
+class NotBilled(Problem):
+    """The AI refused before writing anything, so the try doesn't count against a limit."""
+
+
 RULES = """You write a brief for one reader who follows a niche topic. Write plain, specific sentences.
 
 Bottom line up front:
@@ -99,19 +104,19 @@ async def write(web, key, wish, articles):
     if status != 200:
         print("Gemini answered", status, text[:500])               # shows in Cloudflare's logs, not to visitors
         if status == 429:
-            raise Problem("This AI model has reached its limit for now. Please try another model, or come back later.")
-        raise Problem("This AI model is not available right now. Please try another model, or come back later.")
+            raise NotBilled("This AI model has reached its limit for now. Please try another model, or come back later.", "ai")
+        raise NotBilled("This AI model is not available right now. Please try another model, or come back later.", "ai")
     reply = json.loads(text)
     answer = (reply.get("candidates") or [{}])[0]
     if answer.get("finishReason") != "STOP":
         print("Gemini stopped early:", answer.get("finishReason"), reply.get("promptFeedback"))
-        raise Problem("The AI model could not finish this brief. Please try again, or try other keywords.")
+        raise Problem("The AI model could not finish this brief. Please try again, or try other keywords.", "ai")
     try:
         form = json.loads("".join(p.get("text", "") for p in answer["content"]["parts"] if not p.get("thought")))
         form["title"], form["bottom_line"], form["themes"][0]["text"], form["watch"]
     except (KeyError, IndexError, TypeError, ValueError) as e:
         print("Gemini's answer had the wrong shape:", repr(e))
-        raise Problem("The AI model could not finish this brief. Please try again, or try other keywords.") from e
+        raise Problem("The AI model could not finish this brief. Please try again, or try other keywords.", "ai") from e
     source, n = body["contents"][0]["parts"][0]["text"], len(articles)
     written = {
         "title": tidy(form["title"], 0), "bottom_line": tidy(form["bottom_line"], n),

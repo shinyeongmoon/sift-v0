@@ -6,7 +6,15 @@ MODELS = {"quick": "gemini-3.5-flash-lite", "balanced": "gemini-helium", "thorou
 
 
 class Problem(Exception):
-    """Something the visitor should read. The message is written for a person."""
+    """Something the visitor should read. The message is written for a person.
+
+    kind tells the page what to offer next: "site" other websites, "limit" and "ai" a sample brief.
+    """
+    kind = ""
+
+    def __init__(self, message, kind=""):
+        super().__init__(message)
+        self.kind = kind or self.kind
 
 
 def check(data):

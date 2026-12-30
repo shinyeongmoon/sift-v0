@@ -21,7 +21,7 @@ function chips() {
   $("keyword").insertAdjacentHTML("beforebegin", keywords.map((k, i) => `<span class="chip">${safe(k)}<button type="button" data-drop="${i}" aria-label="Remove ${safe(k)}">&times;</button></span>`).join(""));
   $("count").textContent = `${keywords.length}/3`;
   $("keyword").disabled = keywords.length > 2;
-  $("keyword").placeholder = keywords.length > 2 ? "3 keywords added" : keywords.length ? "Add another..." : "iron-air, grid storage...";
+  $("keyword").placeholder = keywords.length > 2 ? "3 keywords added" : keywords.length ? "Add another..." : "iron-air, sodium-ion...";
 }
 function add(text) {
   for (const k of text.split(",").map(k => k.trim()).filter(Boolean))
@@ -77,6 +77,20 @@ function popup(address, small = "") {
   $("sent").showModal();
 }
 $("sent").addEventListener("click", e => { if (e.target === $("sent")) $("sent").close(); });
+// Shown when a website can't be read or nothing matches. Only list pairs you have seen work.
+const SUGGESTIONS = [["ess-news.com", "iron-air"], ["ess-news.com", "sodium-ion"], ["ess-news.com", "data center"]];
+function offer(site = "", tried = []) {
+  const list = SUGGESTIONS.filter(([s, k]) => !(s === site.toLowerCase().replace(/^www\./, "") && tried.some(t => t.toLowerCase() === k)));
+  $("offer").innerHTML = `Try: ${list.map(([s, k]) => `<button type="button" data-site="${s}" data-word="${k}">${s} + ${k}</button>`).join(" ")} <button type="button" data-sample>See a sample brief</button>`;
+  $("offer").hidden = false;
+}
+$("offer").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if ("sample" in b.dataset) { $("steps").hidden = $("offer").hidden = true; return sample("This is a sample brief about iron-air batteries, not a result for your website."); }
+  $("website").value = b.dataset.site; keywords = [b.dataset.word]; $("keyword").value = ""; chips();
+  $("form").requestSubmit();
+});
 function wrong(text, field) { $("error").textContent = text; $("error").hidden = !text; field?.focus(); }
 
 async function ask(path, data) {
@@ -85,7 +99,7 @@ async function ask(path, data) {
   catch { throw { offline: true }; }
   if (!(answer.headers.get("content-type") || "").includes("json")) throw { offline: answer.status === 404 || answer.status === 405 || answer.ok, message: "The demo is having trouble. Please try again later." };
   const got = await answer.json();
-  if (got.error) throw { message: got.error };
+  if (got.error) throw { message: got.error, kind: got.kind };
   return got;
 }
 
@@ -98,7 +112,7 @@ $("form").addEventListener("submit", async event => {
   if (!site.includes(".")) return wrong("Please enter a valid website domain (e.g. ess-news.com).", $("website"));
   if (!keywords.length) return wrong("Please add at least one keyword (up to 3).", $("keyword"));
   wrong(""); guide(-1);
-  steps.length = 0; note(""); $("brief").hidden = true; $("steps").hidden = $("progress").hidden = false; $("send").disabled = true;
+  steps.length = 0; note(""); $("offer").hidden = true; $("brief").hidden = true; $("steps").hidden = $("progress").hidden = false; $("send").disabled = true;
   $("to").textContent = data.email; $("subject").textContent = "Sift: ..."; $("status").textContent = "Working on it";
   const reading = `Reading ${site}`, writing = "Writing the brief", sending = "Emailing it to you";
   let now = reading;
@@ -110,7 +124,8 @@ $("form").addEventListener("submit", async event => {
     if (!found.matches.length) {
       step("Nothing matched this time", "done", `No AI used.${found.others.length ? ` The site's headlines include:<ul>${found.others.map(h => `<li>${safe(h)}</li>`).join("")}</ul>` : ""}`);
       $("status").textContent = "No brief this time";
-      return note("Try a broader keyword, or another website. In the full version, a quiet topic gets a “where things stand” brief instead.");
+      note("This didn't use up a brief. Try a broader keyword, or another website.");
+      return offer(site, keywords);
     }
     kept(found.matches);
     now = writing; step(writing, "now");
@@ -127,7 +142,7 @@ $("form").addEventListener("submit", async event => {
     if (written.email === "sent") popup(data.email);
   } catch (problem) {
     if (problem.offline) {
-      if (!suggested(site)) { $("steps").hidden = true; none("This is a preview of the site, so it can't read websites or send emails."); }
+      if (!suggested(site)) { $("steps").hidden = true; none("This is a preview of the site, so it can't read websites or send emails."); offer(site, keywords); }
       else {
         // The preview has no server, so it plays the same steps with the sample's own articles.
         note("This is a preview of the site, so these steps and the brief are a sample.");
@@ -139,7 +154,12 @@ $("form").addEventListener("submit", async event => {
         popup(data.email, "This is a preview, so no email was really sent.");
       }
     }
-    else { step(now, "bad"); $("status").textContent = "Stopped"; note(problem.message || "Something went wrong. Please try again."); }
+    else {
+      const why = problem.message || "Something went wrong. Please try again.";
+      step(now, "bad"); $("status").textContent = "Stopped"; note(why);
+      if (problem.kind === "site") { note(`${why} This didn't use up a brief.`); offer(site, keywords); }
+      if (problem.kind === "limit" || problem.kind === "ai") sample(`${why} Meanwhile, here is a sample brief about iron-air batteries.`);
+    }
   } finally { $("send").disabled = false; }
 });
 

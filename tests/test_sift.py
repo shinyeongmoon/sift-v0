@@ -99,6 +99,12 @@ def test_limits():
     assert "me" not in json.dumps(counts).replace("time", "") and limits.count(counts, "d2", "briefs", "me", 2, 1)
 
 
+def test_a_use_can_be_given_back():
+    counts = limits.undo(limits.count({}, "d1", "briefs", "me", 1, 1), "d1", "briefs", "me")
+    assert limits.count(counts, "d1", "briefs", "me", 1, 1) and limits.undo({}, "d1", "briefs", "me") == {}
+    assert limits.Reached("x").kind == "limit" and setup.Problem("x", "site").kind == "site"
+
+
 def test_an_address_is_counted_by_mailbox_and_never_shown():
     a = limits.code("s", "Al.Ex+news@Gmail.com")
     assert a == limits.code("s", "alex@gmail.com") and "alex" not in a

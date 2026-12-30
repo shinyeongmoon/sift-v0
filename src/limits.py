@@ -6,7 +6,7 @@ from setup import Problem
 
 
 class Reached(Problem):
-    pass
+    kind = "limit"
 
 
 def count(counts, today, what, who, per_day, each):
@@ -20,6 +20,14 @@ def count(counts, today, what, who, per_day, each):
     if used.get(code, 0) >= each:
         raise Reached("You have reached today's limit for this demo. Please come back tomorrow.")
     return {"day": today, "used": {**used, what: used.get(what, 0) + 1, code: used.get(code, 0) + 1}}
+
+
+def undo(counts, today, what, who):
+    """Gives a use back when it led to nothing and cost nothing."""
+    code = hashlib.sha256(f"{today}|{what}|{who}".encode()).hexdigest()[:20]
+    if counts.get("day") != today:
+        return counts
+    return {"day": today, "used": {**counts["used"], **{k: counts["used"][k] - 1 for k in (what, code) if counts["used"].get(k)}}}
 
 
 def person(email):
